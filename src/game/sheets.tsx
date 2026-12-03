@@ -26,7 +26,8 @@ export function GameButton({ title, onPress, variant = 'primary', label, accent 
 function Sheet({ children, onDismiss, theme }: { children: ReactNode; onDismiss?: () => void; theme: Theme }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
+    // Above the tray (zIndex 5, 10 while dragging), so pieces never draw over a sheet.
+    <View style={[StyleSheet.absoluteFill, { zIndex: 50, elevation: 50 }]} accessibilityViewIsModal>
       <Animated.View entering={FadeIn} exiting={FadeOut} style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }]}>
         <Pressable style={{ flex: 1 }} onPress={onDismiss} accessibilityLabel="Close" accessible={!!onDismiss} />
       </Animated.View>

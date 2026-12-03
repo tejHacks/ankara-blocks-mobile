@@ -29,11 +29,48 @@ interface Pop {
 
 let effectId = 0;
 
+/** The game in progress, saved after every move so it survives the app being closed or killed. */
+interface SavedGame {
+  board: Board;
+  tray: (Piece | null)[];
+  score: number;
+  combo: number;
+  beatBest: boolean;
+}
+
+const SAVED_GAME = 'saved-game';
+
+function isSavedGame(v: unknown): v is SavedGame {
+  const g = v as SavedGame | null;
+  return (
+    !!g &&
+    Array.isArray(g.board) &&
+    g.board.length === SIZE &&
+    g.board.every((row) => Array.isArray(row) && row.length === SIZE) &&
+    Array.isArray(g.tray) &&
+    g.tray.length === 3 &&
+    typeof g.score === 'number'
+  );
+}
+
 export default function Game() {
+  const [onboarded, , onboardReady] = useStoredState('onboarded', false);
+  const [saved, , savedReady] = useStoredState<SavedGame | null>(SAVED_GAME, null);
+  const [xp] = useXp();
+  const [pinned] = usePinnedTheme();
+  const level = levelForXp(xp);
+  const theme = themeForLevel(pinned > 0 && pinned <= level ? pinned : level);
+
+  if (!onboardReady || !savedReady) return <View style={{ flex: 1, backgroundColor: theme.background }} />;
+  if (!onboarded) return <Redirect href="/how-to-play" />;
+  return <Play initial={isSavedGame(saved) ? saved : null} />;
+}
+
+function Play({ initial }: { initial: SavedGame | null }) {
   const { width } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const [settings, setSettings] = useSettings();
-  const [onboarded, , onboardReady] = useStoredState('onboarded', false);
+  const [, setSaved] = useStoredState<SavedGame | null>(SAVED_GAME, null);
   const [best, setBest] = useStoredState('best-score', 0);
   const [xp, setXp] = useXp();
   const [pinned] = usePinnedTheme();
@@ -46,11 +83,11 @@ export default function Game() {
   const boardPx = Math.min(width - space[4] * 2, sizes.boardMax);
   const cell = Math.floor((boardPx - sizes.boardPadding * 2) / SIZE);
 
-  const [board, setBoard] = useState<Board>(emptyBoard);
-  const [tray, setTray] = useState<(Piece | null)[]>(() => newTray());
+  const [board, setBoard] = useState<Board>(() => initial?.board ?? emptyBoard());
+  const [tray, setTray] = useState<(Piece | null)[]>(() => initial?.tray ?? newTray());
   const [selected, setSelected] = useState<number | null>(null);
-  const [score, setScore] = useState(0);
-  const [combo, setCombo] = useState(0);
+  const [score, setScore] = useState(initial?.score ?? 0);
+  const [combo, setCombo] = useState(initial?.combo ?? 0);
   const [hover, setHover] = useState<{ piece: number; r: number; c: number } | null>(null);
   const [clearing, setClearing] = useState<Clearing[]>([]);
   const [pops, setPops] = useState<Pop[]>([]);
@@ -58,7 +95,7 @@ export default function Game() {
   const [levelUp, setLevelUp] = useState<{ id: number; theme: Theme } | null>(null);
   const [paused, setPaused] = useState(false);
   /** Set the moment this game's score passes the stored best. */
-  const [beatBest, setBeatBest] = useState(false);
+  const [beatBest, setBeatBest] = useState(initial?.beatBest ?? false);
 
   const boardRef = useRef<ComponentRef<typeof View>>(null);
   const boardRect = useSharedValue<BoardRect>({ x: 0, y: 0, cell });
@@ -119,6 +156,7 @@ export default function Game() {
       setBest(nextScore);
       setBeatBest(true);
     }
+    setSaved({ board: res.board, tray: nextTray, score: nextScore, combo: nextCombo, beatBest: beatBest || nextScore > best });
 
     // Lifetime XP — may unlock the next level (and its design) mid-game.
     const nextXp = xp + res.points;
@@ -166,6 +204,7 @@ export default function Game() {
   };
 
   const restart = () => {
+    setSaved(null);
     setBoard(emptyBoard());
     setTray(newTray(level));
     setSelected(null);
@@ -178,9 +217,6 @@ export default function Game() {
     setPaused(false);
     setBeatBest(false);
   };
-
-  if (!onboardReady) return <View style={{ flex: 1, backgroundColor: theme.background }} />;
-  if (!onboarded) return <Redirect href="/how-to-play" />;
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>

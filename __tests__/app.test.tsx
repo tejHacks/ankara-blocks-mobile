@@ -49,6 +49,38 @@ describe('playing', () => {
     expect(screen.getByLabelText('Row 1, column 1, filled')).toBeOnTheScreen();
   });
 
+  it('saves the game in progress after every move', async () => {
+    await startGame();
+    await selectPiece(1);
+    await tapCell(2, 3);
+    const saved = JSON.parse((await AsyncStorage.getItem('saved-game'))!);
+    expect(saved.score).toBe(1);
+    expect(saved.board[1][2]).toBe(0);
+    expect(saved.tray[0]).toBeNull();
+  });
+
+  it('reopens the saved game on launch, and Restart clears it', async () => {
+    const board = Array.from({ length: 8 }, () => Array(8).fill(null));
+    board[1][2] = 0;
+    const piece = { id: 'p1', shape: [[0, 0]], color: 0 };
+    await AsyncStorage.setItem('saved-game', JSON.stringify({ board, tray: [null, piece, { ...piece, id: 'p2' }], score: 1, combo: 0, beatBest: false }));
+    await AsyncStorage.setItem('onboarded', 'true');
+    await renderRouter(APP, { initialUrl: '/' });
+    expect(await screen.findByLabelText('Score 1')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Row 2, column 3, filled')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByLabelText('Pause'));
+    await fireEvent.press(await screen.findByText('Restart'));
+    expect(await screen.findByLabelText('Score 0')).toBeOnTheScreen();
+    expect(await AsyncStorage.getItem('saved-game')).toBe('null');
+  });
+
+  it('ignores a damaged saved game', async () => {
+    await AsyncStorage.setItem('saved-game', JSON.stringify({ board: [[1]], tray: [], score: 50 }));
+    await startGame();
+    expect(screen.getAllByLabelText(/^Row \d, column \d, empty$/)).toHaveLength(64);
+  });
+
   it('refuses a move onto a filled cell', async () => {
     await startGame();
     await selectPiece(1);
